@@ -1,0 +1,77 @@
+{
+  "name": "mingyin-desktop",
+  "productName": "Mingyin",
+  "version": "1.0.0",
+  "description": "Pronunciation editor for Chinese names",
+  "author": "Mingyin contributors",
+  "license": "MIT",
+  "private": true,
+  "main": "main.cjs",
+  "scripts": {
+    "copy-web": "node copy-web.cjs",
+    "start": "npm run copy-web && electron .",
+    "smoke": "npm run copy-web && electron . --smoke-test",
+    "dist": "npm run copy-web && electron-builder --publish never"
+  },
+  "build": {
+    "appId": "app.mingyin.desktop",
+    "productName": "Mingyin",
+    "artifactName": "Mingyin-${version}-${os}-${arch}.${ext}",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.cjs",
+      "web/**/*"
+    ],
+    "mac": {
+      "category": "public.app-category.education",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "identity": "-",
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "Mingyin records your voice so you can compare it with the target pronunciation."
+      },
+      "hardenedRuntime": false
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "linux": {
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "category": "Education"
+    },
+    "publish": null
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  },
+  "desktopName": "Mingyin.desktop"
+}

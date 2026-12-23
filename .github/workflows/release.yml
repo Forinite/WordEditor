@@ -1,0 +1,105 @@
+# Builds the web app as a zip, plus installers for Windows, macOS and Linux.
+#   Push a tag such as v1.0.0  -> everything is attached to a new GitHub release.
+#   Run it by hand             -> everything is attached to the workflow run instead.
+name: Build apps and release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+      - name: Zip the web app
+        run: cd dist && zip -qr ../Mingyin-web.zip .
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Mingyin-web
+          path: Mingyin-web.zip
+
+  desktop:
+    needs: web
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, target: --win }
+          - { os: macos-latest, target: --mac }
+          - { os: ubuntu-latest, target: --linux }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    env:
+      # Lets "Copy link" in the desktop app point at your published website.
+      VITE_PUBLIC_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            desktop/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - run: npm ci
+        working-directory: desktop
+      - name: Use the tag as the version
+        if: startsWith(github.ref, 'refs/tags/v')
+        working-directory: desktop
+        run: npm version --no-git-tag-version --allow-same-version "${GITHUB_REF_NAME#v}"
+      - name: Start the app and check it renders a name
+        working-directory: desktop
+        run: |
+          npm run copy-web
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run -a npx electron . --smoke-test --no-sandbox
+          else
+            npx electron . --smoke-test
+          fi
+      - run: npm run dist -- ${{ matrix.target }}
+        working-directory: desktop
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Mingyin-${{ runner.os }}
+          path: |
+            desktop/release/*.exe
+            desktop/release/*.dmg
+            desktop/release/*.AppImage
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [web, desktop]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: files
+          merge-multiple: true
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh release create "$GITHUB_REF_NAME" files/* --title "Mingyin ${GITHUB_REF_NAME#v}" --generate-notes
